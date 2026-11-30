@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">RéSo Home</string>
+    <string name="title_activity_main">RéSo Home</string>
+    <string name="package_name">com.resohome.app</string>
+    <string name="custom_url_scheme">com.resohome.app</string>
+</resources>

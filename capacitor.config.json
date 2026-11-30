@@ -1,0 +1,10 @@
+{
+  "appId": "com.resohome.app",
+  "appName": "RéSo Home",
+  "webDir": "dist",
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 600, "backgroundColor": "#1E2A4A", "showSpinner": false },
+    "LocalNotifications": { "smallIcon": "ic_stat_rsh", "iconColor": "#D1263B" }
+  }
+}

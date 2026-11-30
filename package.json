@@ -1,0 +1,32 @@
+{
+  "name": "reso-home",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "sounds": "node scripts/make-sounds.mjs",
+    "android": "vite build && npx cap sync android"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.3",
+    "vite": "^5.4.21"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/local-notifications": "^8.3.1",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4",
+    "@fontsource/nunito": "^5.3.0",
+    "@supabase/supabase-js": "^2.120.0",
+    "tesseract.js": "^7.0.0"
+  },
+  "type": "module",
+  "private": true
+}

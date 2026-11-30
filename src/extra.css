@@ -1,0 +1,22 @@
+/* Ajouts pour l'app réelle */
+.ob{padding:40px 6px 30px;text-align:center}
+.ob h1{font-size:34px;margin:0 0 6px;letter-spacing:-.02em;font-weight:800}
+.ob h2{font-size:24px;margin:0 0 14px;font-weight:800}
+.ob .mems{text-align:left;margin-top:6px}
+.ob .big{text-align:center}
+.scope.many{display:flex;overflow-x:auto;scrollbar-width:none;gap:2px}
+.scope.many::-webkit-scrollbar{display:none}
+.scope.many button{flex:1 0 auto;padding:0 14px;white-space:nowrap}
+.rl .pin{width:92px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);text-align:right;padding:0 8px;font-weight:800}
+.rl.off .pin{opacity:.5}
+.shut label.sh{position:relative;cursor:pointer}
+.shut .gh{color:#fff}
+.shut input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.av{flex:none}
+.evt .tb{min-height:0}
+details summary{list-style:none;padding:6px 0}
+.code b{font-size:22px;letter-spacing:.08em}
+.empty svg{color:var(--line2)}
+.mt button{font-weight:700}
+.vf img{object-fit:contain}
+.nav{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
