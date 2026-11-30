@@ -185,6 +185,7 @@ export async function signUp(email, password, name) {
   const url = appUrl();
   return run(client().auth.signUp({ email: email.trim(), password, options: { data: { name }, ...(url ? { emailRedirectTo: url } : {}) } }));
 }
+export function resendConfirm(email) { const url = appUrl(); return run(client().auth.resend({ type: 'signup', email: email.trim(), options: url ? { emailRedirectTo: url } : {} })); }
 export const signIn = (email, password) => run(client().auth.signInWithPassword({ email: email.trim(), password }));
 export function resetPassword(email) { const url = appUrl(); return run(client().auth.resetPasswordForEmail(email.trim(), url ? { redirectTo: url } : {})); }
 export const updatePassword = password => run(client().auth.updateUser({ password }));

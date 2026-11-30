@@ -693,7 +693,7 @@ function onboarding(step) {
     login: () => `<div class="ob">${LOGO}<h2>Se connecter</h2><form id="obli">${field('obe', 'E-mail', 'email', 'toi@exemple.com', 'email')}${field('obp', 'Mot de passe', 'password', '••••••', 'current-password')}${eye('obp')}
       <button class="btn" id="obok">Se connecter</button><button type="button" class="btn ghost" data-ob="forgot">Mot de passe oublié ?</button><button type="button" class="btn ghost" data-ob="${meId && me() ? 'secure' : 'start'}">Retour</button></form><p class="meta obm" id="obm"></p></div>`,
     forgot: () => `<div class="ob">${LOGO}<h2>Mot de passe oublié</h2><p class="meta" style="justify-content:center">Tu vas recevoir un lien par e-mail pour choisir un nouveau mot de passe.</p><form id="obfg">${field('obe', 'E-mail', 'email', 'toi@exemple.com', 'email')}<button class="btn" id="obok">Envoyer le lien</button><button type="button" class="btn ghost" data-ob="login">Retour</button></form><p class="meta obm" id="obm"></p></div>`,
-    confirm: () => `<div class="ob">${LOGO}<h2>Vérifie ta boîte mail</h2><p class="meta" style="justify-content:center">Nous avons envoyé un lien de confirmation à <b>${esc(LS.get('rsh-pending-email', ''))}</b>. Clique dessus (regarde aussi dans les spams), puis reviens ici pour te connecter.</p><button class="btn" data-ob="login">J'ai confirmé, me connecter</button><button class="btn ghost" data-ob="start">Retour</button></div>`,
+    confirm: () => `<div class="ob">${LOGO}<h2>Vérifie ta boîte mail</h2><p class="meta" style="justify-content:center">Nous avons envoyé un lien de confirmation à <b>${esc(LS.get('rsh-pending-email', ''))}</b>. Clique dessus (regarde aussi dans les spams), puis reviens ici pour te connecter.</p><button class="btn" data-ob="login">J'ai confirmé, me connecter</button><button class="btn ghost" id="obrs2">Renvoyer l’e-mail</button><button class="btn ghost" data-ob="start">Retour</button><p class="meta obm" id="obm"></p></div>`,
     house: () => `<div class="ob">${LOGO}<h2>Bonjour ${esc(acctName() || '')} !</h2><p class="meta" style="justify-content:center">${esc(acctEmail())}</p>
       <button class="btn" data-ob="create">Créer notre maison</button><button class="btn ghost" data-ob="join">J'ai un code d'invitation</button>${auth ? '<button class="btn ghost" data-ob="logout">Se déconnecter</button>' : ''}</div>`,
     create: () => `<div class="ob">${LOGO}<h2>Ton prénom</h2><form id="obf"><input class="big" id="obn" placeholder="Ex. Raouf" autocomplete="given-name" value="${esc(acctName())}"><button class="btn" id="obok">Créer la maison</button><button type="button" class="btn ghost" data-ob="house">Retour</button></form><p class="meta obm" id="obm"></p></div>`,
@@ -720,8 +720,21 @@ function onboarding(step) {
   // se connecter
   $('obli')?.addEventListener('submit', async e => {
     e.preventDefault(); busy(true, 'Connexion…');
-    try { await db.signIn(val('obe'), $('obp').value); await afterLogin(); } catch (err) { busy(false, err.message); }
+    try { await db.signIn(val('obe'), $('obp').value); await afterLogin(); } catch (err) {
+      busy(false, err.message);
+      if (/pas encore confirmé/.test(err.message) && !$('obrs')) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.id = 'obrs'; b.textContent = 'Renvoyer l’e-mail de confirmation';
+        b.onclick = () => resend(val('obe'), b); $('obm').after(b);
+      }
+    }
   });
+  async function resend(email, b) {
+    if (!email) return msg('Écris ton e-mail.');
+    b.disabled = true; msg('Envoi…');
+    try { await db.resendConfirm(email); LS.set('rsh-pending-email', email); msg('E-mail renvoyé à ' + email + '. Regarde aussi dans les spams.'); }
+    catch (err) { msg(err.message); } finally { setTimeout(() => { b.disabled = false; }, 30000); }
+  }
+  $('obrs2')?.addEventListener('click', e => resend(LS.get('rsh-pending-email', ''), e.currentTarget));
   // mot de passe oublié
   $('obfg')?.addEventListener('submit', async e => {
     e.preventDefault(); if (!val('obe')) return; busy(true, 'Envoi…');
