@@ -24,6 +24,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const da = n => Math.round(n).toLocaleString('fr-FR').replace(/ | /g, ' ') + ' DA';
 const pad = n => String(n).padStart(2, '0');
+const fnum = n => String(Math.round((+n || 0) * 100) / 100).replace('.', ',');
+const pnum = v => parseFloat(String(v).replace(/\s/g, '').replace(',', '.')) || 0;
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const today = () => iso(new Date());
 const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -410,6 +412,7 @@ function addExp(pre = {}) {
   <div class="fl">Catégorie</div><div class="pick" id="ec">${Object.entries(EC).map(([k, x]) => chip('c', k, dot(x.v) + x.n, k === c)).join('')}</div>
   <div class="fl">Payé par</div><div class="pick" id="ep">${couple.map(m => chip('p', m.id, m.id === meId ? 'Moi' : esc(m.name), p === m.id)).join('')}</div>
   <div class="fl">Date</div><input class="big" style="border-width:1px" id="edt" type="date" value="${pre.date || today()}">
+  ${pre.items?.length ? `<div class="fl">Détail du ticket</div><div class="tk"><div class="tkr tkh"><span>Produit</span><span>Prix unit.</span><span>Qté</span><span>Total</span></div>${pre.items.map(it => Array.isArray(it) ? { n: it[0], pu: it[1], q: 1, a: it[1] } : it).map(it => `<div class="tkr"><span>${esc(it.n)}</span><span>${da(it.pu)}</span><span>${fnum(it.q)}${it.unit ? ' ' + esc(it.unit) : ''}</span><b>${da(it.a)}</b></div>`).join('')}</div>` : ''}
   <button class="btn" id="eok" ${pre.amount ? '' : 'disabled'}>Enregistrer</button>${pre.id ? `<button type="button" class="btn ghost" id="edel">${ico('trash', 18)} Supprimer</button>` : ''}<button type="button" class="btn ghost" data-close>Annuler</button></form>`);
   const a = b.querySelector('#ea'), ok = b.querySelector('#eok');
   a.oninput = () => { a.value = a.value.replace(/[^0-9]/g, '').replace(/\B(?=(\d{3})+(?!\d))/g, ' '); ok.disabled = !a.value; };
@@ -474,7 +477,7 @@ function review(R) {
   let p = meId, tick = true, cat = 'alim';
   const couple = members().filter(isCouple);
   const b = sheet(`<h3>Vérifie le ticket</h3><div class="store"><span class="ic" style="width:40px;height:40px;border-radius:12px;background:var(--c-ach);color:#fff;display:grid;place-items:center;flex:none">${ico('cart', 20)}</span><input class="big" style="border-width:1px;height:44px;font-size:16px" id="rs" value="${esc(R.store)}" aria-label="Magasin"></div>
-  <p class="meta" style="margin:4px 2px 0">${L.length} article${L.length > 1 ? 's' : ''} lu${L.length > 1 ? 's' : ''}. Corrige un prix en touchant dessus, décoche une ligne mal lue.</p>
+  <p class="meta" style="margin:4px 2px 0">${L.length} article${L.length > 1 ? 's' : ''} lu${L.length > 1 ? 's' : ''}. Touche un prix ou une quantité pour corriger, le total se recalcule. Décoche une ligne mal lue.</p>
   <div id="rls"></div>
   <div class="rtot"><span>Total</span><b id="rt"></b></div>
   ${R.total && Math.abs(R.total - R.items.reduce((a, i) => a + i.a, 0)) > 1 ? `<button type="button" class="chip" id="usetot" style="width:100%;justify-content:center">Utiliser le total imprimé : ${da(R.total)}</button>` : ''}
@@ -485,12 +488,18 @@ function review(R) {
   let forced = 0;
   const sum = () => forced || L.filter(l => l.on).reduce((a, l) => a + (+l.a || 0), 0);
   const draw = () => {
-    b.querySelector('#rls').innerHTML = L.map((l, i) => `<div class="rl${l.on ? '' : ' off'}"><button class="chk" data-i="${i}" aria-label="Garder ${esc(l.n)}"><span style="${l.on ? 'background:var(--pri);border-color:var(--pri);color:var(--onpri)' : ''}">${l.on ? ico('check', 16) : ''}</span></button><span><span class="nm">${esc(l.n)}</span>${l.q ? ` <span class="meta" style="display:inline">${esc(l.q)}</span>` : ''}${l.m ? `<br><span class="ok">${ico('check', 13)}Sur la liste</span>` : ''}</span><input class="pr pin" data-pi="${i}" inputmode="numeric" value="${l.a}" aria-label="Prix de ${esc(l.n)}"></div>`).join('');
+    b.querySelector('#rls').innerHTML = `<div class="rlh"><span></span><span>Produit</span><span>Prix unit.</span><span>Qté</span><span>Total</span></div>` + L.map((l, i) => `<div class="rl2${l.on ? '' : ' off'}"><button class="chk" data-i="${i}" aria-label="${l.on ? 'Retirer' : 'Garder'} ${esc(l.n)}"><span style="${l.on ? 'background:var(--pri);border-color:var(--pri);color:var(--onpri)' : ''}">${l.on ? ico('check', 16) : ''}</span></button><span class="rn"><input class="nmi" data-f="n" data-k="${i}" value="${esc(l.n)}" aria-label="Nom du produit">${l.m ? `<span class="ok">${ico('check', 13)}Sur la liste</span>` : ''}</span><input class="pin" data-f="pu" data-k="${i}" inputmode="decimal" value="${fnum(l.pu)}" aria-label="Prix unitaire de ${esc(l.n)}"><span class="qx"><input class="pin" data-f="q" data-k="${i}" inputmode="decimal" value="${fnum(l.q)}" aria-label="Quantité de ${esc(l.n)}">${l.unit ? `<small>${esc(l.unit)}</small>` : ''}</span><b class="lt2" id="lt${i}">${da(l.a)}</b></div>`).join('') + `<button type="button" class="chip" id="addl" style="margin-top:8px">${ico('plus', 16)}Ajouter une ligne</button>`;
     b.querySelector('#rt').textContent = da(sum());
   };
   draw();
   b.querySelector('#rls').addEventListener('click', e => { const x = e.target.closest('[data-i]'); if (!x) return; L[x.dataset.i].on = !L[x.dataset.i].on; forced = 0; draw(); });
-  b.querySelector('#rls').addEventListener('input', e => { const x = e.target.closest('[data-pi]'); if (!x) return; L[x.dataset.pi].a = +x.value.replace(/[^0-9]/g, '') || 0; forced = 0; b.querySelector('#rt').textContent = da(sum()); });
+  b.querySelector('#rls').addEventListener('input', e => {
+    const x = e.target.closest('[data-f]'); if (!x) return; const l = L[x.dataset.k], f = x.dataset.f;
+    if (f === 'n') { l.n = x.value; return; }
+    l[f] = pnum(x.value); l.a = Math.round((l.pu || 0) * (l.q || 0) * 100) / 100; forced = 0;
+    b.querySelector('#lt' + x.dataset.k).textContent = da(l.a); b.querySelector('#rt').textContent = da(sum());
+  });
+  b.querySelector('#rls').addEventListener('click', e => { if (e.target.closest('#addl')) { L.push({ n: '', pu: 0, q: 1, a: 0, on: true }); draw(); b.querySelector(`[data-f=n][data-k="${L.length - 1}"]`)?.focus(); } });
   b.querySelector('#usetot')?.addEventListener('click', e => { forced = R.total; e.currentTarget.classList.add('on'); b.querySelector('#rt').textContent = da(sum()); });
   pick(b, '#rc', (g, v) => cat = v); pick(b, '#rp', (g, v) => p = v);
   b.querySelector('#rtick').onclick = e => { tick = !tick; e.currentTarget.classList.toggle('on', tick); };
@@ -498,7 +507,7 @@ function review(R) {
     const tot = sum(); if (!tot) { close(b); return; }
     let n = 0; if (tick) L.filter(l => l.on && l.m).forEach(l => { const s = db.get(l.m.id); if (s && !s.done) { save('shop', { ...s, done: true }); n++; } });
     const st = b.querySelector('#rs').value.trim() || 'Ticket de caisse';
-    save('exp', { title: st, cat, payer: p, amount: Math.round(tot), date: today(), items: L.filter(l => l.on).map(l => [l.n, l.a]) });
+    save('exp', { title: st, cat, payer: p, amount: Math.round(tot), date: today(), items: L.filter(l => l.on && (l.n || l.a)).map(l => ({ n: l.n.trim(), pu: l.pu, q: l.q, unit: l.unit || '', a: l.a })) });
     feed('a scanné un ticket', st + ' · ' + da(tot));
     b.remove(); S.tab = 'exp'; render(); toast('Ticket ajouté · ' + da(tot) + (n ? ' · ' + n + ' article' + (n > 1 ? 's' : '') + ' coché' + (n > 1 ? 's' : '') : ''));
   };
@@ -720,3 +729,4 @@ setInterval(() => { if (meId && S.tab === 'today' && !document.querySelector('.s
 const sp = $('splash'); const hide = () => { sp.classList.add('out'); setTimeout(() => sp.remove(), 400); }; sp.onclick = hide; setTimeout(hide, 900);
 if ('serviceWorker' in navigator && !N.isNative && import.meta.env.PROD) navigator.serviceWorker.register('sw.js').catch(() => { });
 if (N.isNative) import('@capacitor/status-bar').then(({ StatusBar, Style }) => { const f = () => { StatusBar.setStyle({ style: night ? Style.Dark : Style.Light }).catch(() => { }); StatusBar.setBackgroundColor({ color: night ? '#121521' : '#F5F6FA' }).catch(() => { }); }; f(); app.addEventListener('click', () => setTimeout(f, 50)); }).catch(() => { });
+if (import.meta.env.DEV) window.__rsh = { review, addExp };

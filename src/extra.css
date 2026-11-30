@@ -20,3 +20,23 @@ details summary{list-style:none;padding:6px 0}
 .mt button{font-weight:700}
 .vf img{object-fit:contain}
 .nav{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+/* lignes du ticket : produit / prix unitaire / quantité / total */
+.rlh,.rl2{display:grid;grid-template-columns:40px 1fr 74px 58px 78px;gap:6px;align-items:center}
+.rlh{font-size:12px;color:var(--mut);font-weight:800;padding:8px 0 4px;border-bottom:1px solid var(--line)}
+.rlh span:nth-child(n+3){text-align:right}
+.rl2{padding:6px 0;border-bottom:1px solid var(--line);min-height:56px}
+.rl2 .chk{width:40px;height:44px}
+.rl2 .rn{display:flex;flex-direction:column;min-width:0}
+.rl2 .nmi{width:100%;border:0;background:transparent;font-weight:700;font-size:15px;padding:4px 0;border-bottom:1px dashed var(--line2)}
+.rl2 .pin{width:100%;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);text-align:right;padding:0 6px;font-weight:800;font-size:15px}
+.rl2 .qx{display:flex;flex-direction:column;align-items:stretch}
+.rl2 .qx small{font-size:11px;color:var(--mut);text-align:right}
+.rl2 .lt2{text-align:right;font-size:14px;white-space:nowrap}
+.rl2.off .nmi,.rl2.off .lt2{text-decoration:line-through;color:var(--mut)}
+.rl2.off .pin{opacity:.5}
+@media(max-width:380px){.rlh,.rl2{grid-template-columns:36px 1fr 64px 50px 70px;gap:4px}.rl2 .lt2{font-size:13px}}
+.tk{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px 12px}
+.tkr{display:grid;grid-template-columns:1fr 78px 50px 82px;gap:6px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.tkr:last-child{border-bottom:0}
+.tkr span:nth-child(n+2),.tkr b{text-align:right;white-space:nowrap}
+.tkh{font-size:12px;color:var(--mut);font-weight:800}
