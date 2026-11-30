@@ -12,7 +12,7 @@ import { ico } from './icons.js';
 const CAT = { ent: { n: 'Entretien', v: '--c-ent', ic: 'wrench' }, deco: { n: 'Déco', v: '--c-deco', ic: 'sofa' }, ach: { n: 'Achats', v: '--c-ach', ic: 'bag' }, rdv: { n: 'RDV famille', v: '--c-rdv', ic: 'cal' }, ops: { n: 'Ops', v: '--c-ops', ic: 'file' } };
 const EC = { alim: { n: 'Courses', v: '--c-ach', ic: 'cart' }, ent: { n: 'Entretien', v: '--c-ent', ic: 'wrench' }, deco: { n: 'Déco', v: '--c-deco', ic: 'sofa' }, ops: { n: 'Factures', v: '--c-ops', ic: 'file' } };
 const MCOL = ['#1E2A4A', '#5B6B8C', '#D1263B', '#21877A', '#9B4DCA', '#C9690F', '#2F7FD8'];
-const REC = [['', 'Non'], ['1w', 'Chaque semaine'], ['2w', 'Toutes les 2 semaines'], ['1m', 'Chaque mois'], ['3m', 'Tous les 3 mois'], ['1y', 'Chaque année']];
+const REC = [['', 'Non'], ['1d', 'Tous les jours'], ['soir', 'Chaque soir'], ['1w', 'Chaque semaine'], ['2w', 'Toutes les 2 semaines'], ['1m', 'Chaque mois'], ['3m', 'Tous les 3 mois'], ['1y', 'Chaque année']];
 const RELS = ['Partenaire', 'Enfant', 'Parent', 'Grand-parent', 'Frère ou sœur', 'Autre'];
 const AISLES = ['Frais', 'Fruits et légumes', 'Épicerie', 'Maison', 'Boissons', 'Autre'];
 const OFTEN0 = ['Pain', 'Lait', 'Œufs', 'Eau', 'Café', 'Pommes de terre', 'Papier toilette'];
@@ -37,11 +37,17 @@ const dueTxt = s => { const k = diff(s); return k < -1 ? 'Il y a ' + (-k) + ' j'
 const ago = t => { const m = Math.round((Date.now() - t) / 6e4); if (m < 1) return "à l'instant"; if (m < 60) return 'il y a ' + m + ' min'; const h = Math.round(m / 60); if (h < 24) return 'il y a ' + h + ' h'; const d = new Date(t); return d.getDate() + ' ' + MOIS[d.getMonth()].slice(0, 4) + '., ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); };
 const nextSat = () => { const d = new Date(); d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7)); return iso(d); };
 function advance(s, r) {
+  if (r === 'soir') r = '1d';
   const d = parse(s), n = parseInt(r), u = r.slice(-1);
+  if (u === 'd') { d.setDate(d.getDate() + n); return iso(d); }
   if (u === 'w') d.setDate(d.getDate() + 7 * n);
   else { const day = d.getDate(); d.setDate(1); if (u === 'm') d.setMonth(d.getMonth() + n); else d.setFullYear(d.getFullYear() + n); d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
   return iso(d);
 }
+const UNITS = [['pièce', 'Pièce'], ['kg', 'kg'], ['g', 'g'], ['L', 'L']];
+const qtyTxt = s => { if (typeof s.qty === 'string') return esc(s.qty); if (!s.qty) return ''; const q = fnum(s.qty); return s.unit === 'pièce' || !s.unit ? (s.qty > 1 ? 'x' + q : '') : q + ' ' + s.unit; };
+const qtyBox = (q, u) => `<div class="fl">Quantité</div><div class="qbox"><button type="button" class="qb" data-qd="-1" aria-label="Moins">−</button><input class="big qin" id="sq" inputmode="decimal" value="${fnum(q)}" aria-label="Quantité"><button type="button" class="qb" data-qd="1" aria-label="Plus">+</button><div class="pick" style="margin:0;padding:0">${UNITS.map(([v, l]) => chip('unit', v, l, u === v)).join('')}</div></div>`;
+function bindQty(b) { b.querySelectorAll('[data-qd]').forEach(x => x.onclick = () => { const i = b.querySelector('#sq'); const step = /kg|L/.test(b.querySelector('[data-g=unit].on')?.dataset.v || '') ? 0.5 : 1; i.value = fnum(Math.max(step, pnum(i.value) + step * +x.dataset.qd)); }); }
 const recTxt = r => (REC.find(x => x[0] === r) || ['', ''])[1];
 
 /* ---------- état d'affichage ---------- */
@@ -89,7 +95,7 @@ const row = t => {
   return `<div class="row${t.done ? ' done' : ''}" data-id="${t.id}">
  <div class="bgL">${ico('check')} Terminé</div><div class="bgR">${nx ? 'Confier' : ''} ${ico('swap')}</div>
  <div class="face"><button class="chk" data-tog="${t.id}" aria-label="${t.done ? 'Remettre à faire' : 'Terminer'} : ${esc(t.title)}"><span>${t.done ? ico('check', 16) : ''}</span></button>
- <button class="tb" data-open="${t.id}"><span class="tt">${esc(t.title)}</span><span class="meta"><span class="tag" style="color:var(${CAT[t.cat]?.v || '--c-ent'})"><i style="background:var(${CAT[t.cat]?.v || '--c-ent'})"></i>${CAT[t.cat]?.n || ''}</span>${t.due && diff(t.due) < 0 && !t.done ? `<span class="lt" style="display:inline-flex;gap:3px;align-items:center">${ico('clock', 13)}En retard · ${dueTxt(t.due)}</span>` : t.due && diff(t.due) > 1 ? `<span>${dueTxt(t.due)}</span>` : ''}${t.rec ? `<span style="display:inline-flex;gap:3px;align-items:center">${ico('rep', 13)}${esc(recTxt(t.rec))}</span>` : ''}</span></button>
+ <button class="tb" data-open="${t.id}"><span class="tt">${esc(t.title)}</span>${t.desc ? `<span class="dsc">${esc(t.desc)}</span>` : ''}<span class="meta">${t.time ? `<span style="display:inline-flex;gap:3px;align-items:center;font-weight:800">${ico('clock', 13)}${esc(t.time)}</span>` : ''}<span class="tag" style="color:var(${CAT[t.cat]?.v || '--c-ent'})"><i style="background:var(${CAT[t.cat]?.v || '--c-ent'})"></i>${CAT[t.cat]?.n || ''}</span>${t.due && diff(t.due) < 0 && !t.done ? `<span class="lt" style="display:inline-flex;gap:3px;align-items:center">${ico('clock', 13)}En retard · ${dueTxt(t.due)}</span>` : t.due && diff(t.due) > 1 ? `<span>${dueTxt(t.due)}</span>` : ''}${t.rec ? `<span style="display:inline-flex;gap:3px;align-items:center">${ico('rep', 13)}${esc(recTxt(t.rec))}</span>` : ''}</span></button>
  ${S.scope !== 'me' || t.who !== meId ? av(t.who, 1) : ''}</div></div>`;
 };
 const evt = e => `<button class="evt" data-ev="${e.id}" style="border-left-color:var(${CAT[e.cat]?.v || '--c-rdv'});width:100%;text-align:left"><span class="h">${esc(e.time || '')}</span><span class="tb"><span class="tt">${esc(e.title)}</span>${e.place ? `<span class="meta">${ico('pin', 13)} ${esc(e.place)}</span>` : ''}</span>${e.who === 'all' ? avAll(1) : av(e.who, 1)}</button>`;
@@ -119,7 +125,7 @@ const V = {
   },
   shop() {
     const all = shop(), todo = all.filter(s => !s.done), dn = all.filter(s => s.done), rs = [...new Set(todo.map(s => s.aisle || 'Autre'))];
-    const it = s => `<button class="item${s.done ? ' done' : ''}" data-sh="${s.id}"><span class="chk"><span>${s.done ? ico('check', 16) : ''}</span></span><span class="nm">${esc(s.name)}</span><span class="q">${esc(s.qty || '')}</span>${av(s.by, 1)}</button>`;
+    const it = s => `<div class="item${s.done ? ' done' : ''}"><button class="chk" data-sh="${s.id}" aria-label="${s.done ? 'Remettre' : 'Cocher'} ${esc(s.name)}"><span>${s.done ? ico('check', 16) : ''}</span></button><button class="ib" data-shed="${s.id}"><span class="nm">${esc(s.name)}</span>${qtyTxt(s) || s.desc ? `<span class="sub">${[qtyTxt(s), esc(s.desc || '')].filter(Boolean).join(' · ')}</span>` : ''}</button>${av(s.by, 1)}</div>`;
     return `${seesExp() ? `<button class="scanb" data-scan><span class="ic">${ico('camera')}</span><span class="tb" style="min-height:0"><span class="tt">Scanner un ticket de caisse</span><span class="meta">Coche les articles et crée la dépense</span></span></button>` : ''}
   <form class="qadd" id="qadd"><input id="qi" type="text" placeholder="Ajouter un article" aria-label="Ajouter un article" autocomplete="off" enterkeyhint="done"><button aria-label="Ajouter">${ico('plus')}</button></form>
   <div class="pick">${often().filter(o => !todo.some(s => s.name.toLowerCase() === o.toLowerCase())).map(o => `<button class="chip" data-often="${esc(o)}">${ico('plus', 16)}${esc(o)}</button>`).join('')}</div>
@@ -128,7 +134,9 @@ const V = {
   ${dn.length ? `<div class="ray">Dans le panier (${dn.length})</div>${dn.map(it).join('')}<button class="btn ghost" data-clear>Vider le panier</button>` : ''}`;
   },
   cal() {
-    const t0 = today(), out = [];
+    const sw = `<div class="vsw"><button class="${S.calView !== 'month' ? 'on' : ''}" data-cv="list">${ico('rep', 16)}Liste</button><button class="${S.calView === 'month' ? 'on' : ''}" data-cv="month">${ico('cal', 16)}Calendrier du mois</button></div>`;
+    if (S.calView === 'month') return sw + month();
+    const t0 = today(), out = [sw];
     const evs = events().filter(e => e.date >= t0 && inScope(e.who));
     for (let d = 0; d < 14; d++) {
       const day = addDays(t0, d);
@@ -138,7 +146,7 @@ const V = {
     }
     const far = evs.filter(e => diff(e.date) >= 14).sort((a, b) => a.date.localeCompare(b.date));
     if (far.length) out.push(`<div class="grp">Plus tard</div><div class="list">${far.map(e => evt({ ...e, time: parse(e.date).getDate() + '/' + (parse(e.date).getMonth() + 1) })).join('')}</div>`);
-    return out.join('') || '<div class="empty">Rien de prévu sur les deux prochaines semaines.<br>Ajoute un RDV avec le +.</div>';
+    return out.length > 1 ? out.join('') : sw + '<div class="empty">Rien de prévu sur les deux prochaines semaines.<br>Ajoute un RDV avec le +.</div>';
   },
   home() {
     const vis = tasks().filter(t => visible(t.who));
@@ -228,6 +236,27 @@ const V = {
 };
 const syncTxt = () => { const h = db.getHouse(); if (!h || h.local) return 'Seulement sur cet appareil'; return db.status.online ? 'Connectée · temps réel' : db.status.error ? 'Hors ligne, réessai automatique' : 'Connexion…'; };
 
+function month() {
+  const d0 = new Date(); d0.setDate(1); d0.setMonth(d0.getMonth() + (S.calM || 0));
+  const y = d0.getFullYear(), mo = d0.getMonth(), nd = new Date(y, mo + 1, 0).getDate(), lead = (d0.getDay() + 6) % 7;
+  const evs = events().filter(e => inScope(e.who)), ts = tasks().filter(t => !t.done && t.due && inScope(t.who));
+  const sel = S.calDay && S.calDay.startsWith(`${y}-${pad(mo + 1)}`) ? S.calDay : (S.calM ? `${y}-${pad(mo + 1)}-01` : today());
+  let cells = '';
+  for (let i = 0; i < lead; i++) cells += '<span></span>';
+  for (let k = 1; k <= nd; k++) {
+    const day = `${y}-${pad(mo + 1)}-${pad(k)}`, e = evs.filter(x => x.date === day), t = ts.filter(x => x.due === day);
+    const dots = e.slice(0, 3).map(x => `<i style="background:var(${CAT[x.cat]?.v || '--c-rdv'})"></i>`).join('') + (t.length ? '<i class="tdot"></i>' : '');
+    cells += `<button class="cd${day === today() ? ' td' : ''}${day === sel ? ' sel' : ''}${day < today() ? ' past' : ''}" data-cday="${day}" aria-label="${k} ${MOIS[mo]}${e.length ? ', ' + e.length + ' RDV' : ''}${t.length ? ', ' + t.length + ' tâche' + (t.length > 1 ? 's' : '') : ''}"><b>${k}</b><span class="dots">${dots}</span></button>`;
+  }
+  const de = evs.filter(x => x.date === sel).sort((a, b) => (a.time || '').localeCompare(b.time || '')), dt = ts.filter(x => x.due === sel);
+  const nE = evs.filter(x => x.date.startsWith(`${y}-${pad(mo + 1)}`)).length, nT = ts.filter(x => x.due.startsWith(`${y}-${pad(mo + 1)}`)).length;
+  return `<div class="mcal"><div class="mh"><button data-cm="-1" aria-label="Mois précédent">${ico('back', 20)}</button><b>${cap(MOIS[mo])} ${y}</b><button data-cm="1" aria-label="Mois suivant" style="transform:scaleX(-1)">${ico('back', 20)}</button></div>
+  <p class="meta" style="justify-content:center;margin:0 0 6px">${nE} RDV · ${nT} tâche${nT > 1 ? 's' : ''} ce mois-ci</p>
+  <div class="mg">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<span class="wd">${x}</span>`).join('')}${cells}</div></div>
+  <div class="grp">${dayLabel(sel)} ${parse(sel).getDate()} ${MOIS[parse(sel).getMonth()]}</div>
+  ${de.length || dt.length ? `<div class="list">${de.map(evt).join('')}${dt.map(row).join('')}</div>` : '<div class="empty">Rien ce jour-là. Appuie sur + pour ajouter un RDV.</div>'}`;
+}
+
 /* ---------- rendu principal ---------- */
 const app = $('app'), scr = $('scr');
 const applyNight = () => { app.classList.toggle('night', night); document.documentElement.dataset.theme = night ? 'dark' : 'light'; document.querySelector('meta[name=theme-color]')?.setAttribute('content', night ? '#121521' : '#F5F6FA'); };
@@ -297,7 +326,7 @@ function complete(t) {
   if (!t.done) {
     save('task', { ...t, done: true, doneDay: today() });
     feed('a terminé', t.title);
-    if (t.rec) nx = save('task', { title: t.title, cat: t.cat, who: t.who, rec: t.rec, due: advance(t.due || today(), t.rec), done: false });
+    if (t.rec) nx = save('task', { title: t.title, desc: t.desc || '', time: t.time || '', cat: t.cat, who: t.who, rec: t.rec, due: advance(t.due || today(), t.rec), done: false });
     toast('Terminé · ' + t.title + (nx ? ' · prochaine fois ' + dueTxt(nx.due).toLowerCase() : ''), () => { db.put('task', was); if (nx) db.del(nx.id); });
   } else {
     save('task', { ...t, done: false, doneDay: null }); toast('Remis à faire', () => db.put('task', was));
@@ -315,13 +344,15 @@ function handPick(t) {
   const b = sheet(`<h3>Confier « ${esc(t.title)} »</h3><div class="mems">${members().filter(m => m.id !== t.who).map(m => `<button class="mem" data-to="${m.id}" style="width:100%;text-align:left">${av(m.id)}<span class="tt">${esc(m.name)}</span></button>`).join('')}</div><button class="btn ghost" data-close>Annuler</button>`);
   b.querySelector('.mems').onclick = e => { const x = e.target.closest('[data-to]'); if (!x) return; b.remove(); hand(t, x.dataset.to); };
 }
-function addShop(v, keepFocus) {
+function addShop(v, keepFocus, extra = {}) {
   v = v.trim(); if (!v) return;
-  const m = v.match(/^(.*?)\s+(x\s?\d+|\d+\s?(?:kg|g|l|L|cl|ml)|\d+)$/);
-  const name = cap(m ? m[1] : v), qty = m ? m[2] : '';
+  const m = v.match(/^(.*?)\s+(?:x\s?(\d+(?:[.,]\d+)?)|(\d+(?:[.,]\d+)?)\s?(kg|g|l|L)?)$/);
+  const name = cap(m ? m[1] : v);
+  let qty = extra.qty || 1, unit = extra.unit || 'pièce';
+  if (m && !extra.unit) { qty = pnum(m[2] || m[3]) || 1; unit = m[4] ? (m[4].toLowerCase() === 'l' ? 'L' : m[4].toLowerCase()) : 'pièce'; }
   const ex = shop().find(s => !s.done && s.name.toLowerCase() === name.toLowerCase());
   if (ex) { toast(name + ' est déjà sur la liste'); return; }
-  const n = save('shop', { name, qty, aisle: guessAisle(name), done: false });
+  const n = save('shop', { name, qty, unit, desc: extra.desc || '', aisle: extra.aisle || guessAisle(name), done: false });
   render(1); toast(name + ' ajouté' + (others().length ? ', le foyer le voit' : ''), () => db.del(n.id));
   if (keepFocus) $('qi')?.focus();
 }
@@ -336,7 +367,7 @@ function guessAisle(n) {
 function detail(t) {
   const os = members().filter(m => m.id !== t.who);
   const b = sheet(`<h3>${esc(t.title)}</h3><dl class="dl"><dt>Catégorie</dt><dd><span class="tag" style="color:var(${CAT[t.cat]?.v})"><i style="background:var(${CAT[t.cat]?.v})"></i>${CAT[t.cat]?.n}</span></dd>
-  <dt>Qui</dt><dd style="display:flex;gap:8px;align-items:center">${av(t.who, 1)}${esc(mem(t.who).name)}</dd><dt>Quand</dt><dd>${t.due ? dueTxt(t.due) : 'Sans date'}</dd><dt>Répéter</dt><dd>${esc(recTxt(t.rec) || 'Non')}</dd><dt>Rappel</dt><dd>${t.due ? 'La veille à 20:00' : '—'}</dd><dt>Créée par</dt><dd>${esc(mem(t.by).name)}</dd></dl>
+  <dt>Qui</dt><dd style="display:flex;gap:8px;align-items:center">${av(t.who, 1)}${esc(mem(t.who).name)}</dd><dt>Quand</dt><dd>${t.due ? dueTxt(t.due) : 'Sans date'}</dd>${t.time ? `<dt>Heure</dt><dd>${esc(t.time)}</dd>` : ''}<dt>Répéter</dt><dd>${esc(recTxt(t.rec) || 'Non')}</dd><dt>Rappel</dt><dd>${!t.due ? '—' : t.time ? 'À ' + esc(t.time) : 'La veille à 20:00'}</dd>${t.desc ? `<dt>Description</dt><dd style="white-space:pre-wrap">${esc(t.desc)}</dd>` : ''}<dt>Créée par</dt><dd>${esc(mem(t.by).name)}</dd></dl>
   <div class="acts">${os.length ? `<button class="btn ghost" data-a="swap">Confier${os.length === 1 ? ' à ' + esc(os[0].name) : ''}</button>` : ''}<button class="btn ghost" data-a="later">Demain</button><button class="btn ghost" data-a="edit">${ico('edit', 18)} Modifier</button><button class="btn ghost" data-a="del">${ico('trash', 18)} Supprimer</button></div>
   <button class="btn" data-a="done">${t.done ? 'Remettre à faire' : 'Terminer'}</button>`);
   b.querySelector('.sheet').addEventListener('click', e => {
@@ -350,14 +381,15 @@ function detail(t) {
   });
 }
 function evDetail(e) {
-  const b = sheet(`<h3>${esc(e.title)}</h3><dl class="dl"><dt>Quand</dt><dd>${dayLabel(e.date)} ${parse(e.date).getDate()} ${MOIS[parse(e.date).getMonth()]} · ${esc(e.time || '')}</dd><dt>Qui</dt><dd>${e.who === 'all' ? 'Tout le monde' : esc(mem(e.who).name)}</dd>${e.place ? `<dt>Où</dt><dd>${esc(e.place)}</dd>` : ''}<dt>Rappel</dt><dd>1 h avant</dd></dl>
+  const b = sheet(`<h3>${esc(e.title)}</h3><dl class="dl"><dt>Quand</dt><dd>${dayLabel(e.date)} ${parse(e.date).getDate()} ${MOIS[parse(e.date).getMonth()]} · ${esc(e.time || '')}</dd><dt>Qui</dt><dd>${e.who === 'all' ? 'Nous' : esc(mem(e.who).name)}</dd>${e.place ? `<dt>Où</dt><dd>${esc(e.place)}</dd>` : ''}<dt>Rappel</dt><dd>1 h avant</dd></dl>
   <div class="acts"><button class="btn ghost" data-a="edit">${ico('edit', 18)} Modifier</button><button class="btn ghost" data-a="del">${ico('trash', 18)} Supprimer</button></div><button class="btn" data-close>Fermer</button>`);
   b.querySelector('.acts').onclick = x => { const a = x.target.closest('[data-a]'); if (!a) return; b.remove(); if (a.dataset.a === 'edit') quickAdd('ev', e); else { db.del(e.id); toast('RDV supprimé', () => db.put('event', e)); } };
 }
 
-function quickAdd(kind = 'task', edit = null) {
-  let cat = edit?.cat || 'ent', who = edit?.who || meId, due = edit?.due ?? today(), rec = edit?.rec || '', time = edit?.time || '', place = edit?.place || '', aisle = '';
-  if (kind === 'ev' && !edit) who = 'all';
+function quickAdd(kind = 'task', edit = null, day = null) {
+  let cat = edit?.cat || 'ent', who = edit?.who || meId, due = edit?.due ?? today(), rec = edit?.rec || '', time = edit?.time || '', place = edit?.place || '', aisle = '', desc = edit?.desc || '', qty = 1, unit = 'pièce';
+  if (kind === 'ev' && !edit) { who = 'all'; cat = 'rdv'; }
+  if (day && !edit) due = day;
   const kinds = [['task', 'Tâche', 'check'], ['shop', 'Course', 'cart'], ['ev', 'RDV', 'cal']];
   const b = sheet(`${edit ? `<h3>Modifier</h3>` : `<div class="kind" id="kind">${kinds.map(([k, l, i]) => `<button type="button" data-k="${k}" class="${k === kind ? 'on' : ''}">${ico(i, 18)}${l}</button>`).join('')}</div>`}
   <form id="qf"><input class="big" id="qt" type="text" value="${esc(edit?.title || '')}" placeholder="Ex. détartrer la bouilloire" aria-label="Quoi ?" autocomplete="off" enterkeyhint="done">
@@ -366,30 +398,35 @@ function quickAdd(kind = 'task', edit = null) {
   const dates = () => { const ds = [[today(), "Aujourd'hui"], [addDays(today(), 1), 'Demain'], [nextSat(), 'Ce week-end'], [addDays(today(), 7), 'Semaine pro.']]; if (kind === 'task') ds.push(['', 'Sans date']); const custom = due && !ds.some(x => x[0] === due); return ds.map(([v, l]) => chip('d', v, l, due === v)).join('') + `<label class="chip${custom ? ' on' : ''}" style="position:relative">${ico('cal', 16)}<span id="dl">${custom ? dayLabel(due) + ' ' + parse(due).getDate() + '/' + (parse(due).getMonth() + 1) : 'Autre date'}</span><input type="date" id="dd" style="position:absolute;inset:0;opacity:0" value="${due || ''}"></label>`; };
   const opts = () => {
     if (kind === 'shop') {
-      o.innerHTML = `<div class="fl">Souvent acheté</div><div class="pick">${often().map(x => chip('often', x, esc(x))).join('')}</div><div class="fl">Rayon</div><div class="pick">${['', ...AISLES].map(a => chip('aisle', a, a || 'Auto', aisle === a)).join('')}</div>`; return;
+      o.innerHTML = `<div class="fl">Souvent acheté</div><div class="pick">${often().map(x => chip('often', x, esc(x))).join('')}</div>${qtyBox(qty, unit)}<div class="fl">Description (facultatif)</div><input class="big" style="border-width:1px" id="sds" placeholder="Ex. marque, bio, taille…"><div class="fl">Rayon</div><div class="pick">${['', ...AISLES].map(a => chip('aisle', a, a || 'Auto', aisle === a)).join('')}</div>`; return;
     }
-    const whoOpts = members().filter(m => visible(m.id) || seesAll()).map(m => chip('who', m.id, m.id === meId ? 'Moi' : esc(m.name), who === m.id)).join('') + (kind === 'ev' ? chip('who', 'all', 'Tout le monde', who === 'all') : '');
+    const whoOpts = members().filter(m => visible(m.id) || seesAll()).map(m => chip('who', m.id, m.id === meId ? 'Moi' : esc(m.name), who === m.id)).join('') + (kind === 'ev' ? chip('who', 'all', 'Nous', who === 'all') : '');
     o.innerHTML = (kind === 'task' ? `<div class="fl">Catégorie</div><div class="pick">${Object.entries(CAT).map(([k, c]) => chip('cat', k, dot(c.v) + c.n, k === cat)).join('')}</div>` : '') +
       (seesAll() ? `<div class="fl">Qui</div><div class="pick">${whoOpts}</div>` : '') +
       `<div class="fl">Quand</div><div class="pick" id="dp">${dates()}</div>` +
       (kind === 'ev' ? `<div class="fl">Heure et lieu</div><div style="display:flex;gap:8px"><input class="big" style="border-width:1px;width:130px;flex:none" type="time" id="tm" value="${esc(time)}" aria-label="Heure"><input class="big" style="border-width:1px" type="text" id="pl" value="${esc(place)}" placeholder="Lieu (facultatif)" aria-label="Lieu"></div><div class="fl">Catégorie</div><div class="pick">${Object.entries(CAT).map(([k, c]) => chip('cat', k, dot(c.v) + c.n, k === cat)).join('')}</div>` : '') +
-      (kind === 'task' ? `<div class="fl">Répéter</div><div class="pick">${REC.map(([v, l]) => chip('rec', v, l, rec === v)).join('')}</div>` : '');
+      (kind === 'task' ? `<div class="fl">Répéter</div><div class="pick">${REC.map(([v, l]) => chip('rec', v, l, rec === v)).join('')}</div>
+      <div class="fl">Heure précise (facultatif)</div><div style="display:flex;gap:8px;align-items:center"><input class="big" style="border-width:1px;width:150px;flex:none" type="time" id="ttm" value="${esc(time)}" aria-label="Heure"><button type="button" class="chip" id="ttx">Sans heure</button></div>
+      <div class="fl">Description (facultatif)</div><textarea class="big txa" id="tds" rows="2" placeholder="Détails, matériel, numéro à appeler…">${esc(desc)}</textarea>` : '');
+    b.querySelector('#ttx')?.addEventListener('click', () => { time = ''; b.querySelector('#ttm').value = ''; });
+    b.querySelector('#ttm')?.addEventListener('change', e => time = e.target.value);
     b.querySelector('#dd')?.addEventListener('change', e => { due = e.target.value; b.querySelector('#dp').innerHTML = dates(); bindDate(); });
   };
   const bindDate = () => b.querySelector('#dd')?.addEventListener('change', e => { due = e.target.value; b.querySelector('#dp').innerHTML = dates(); bindDate(); });
   opts();
   const inp = b.querySelector('#qt'), ok = b.querySelector('#ok');
   inp.oninput = () => ok.disabled = !inp.value.trim();
-  b.querySelector('#kind')?.addEventListener('click', e => { const k = e.target.closest('[data-k]'); if (!k) return; kind = k.dataset.k; if (kind === 'ev') { who = 'all'; cat = 'rdv'; if (!due) due = today(); } else if (who === 'all') who = meId; b.querySelectorAll('#kind button').forEach(x => x.classList.toggle('on', x === k)); inp.placeholder = kind === 'shop' ? 'Ex. lait, pain…' : kind === 'ev' ? 'Ex. vaccin du chat 14:00' : 'Ex. détartrer la bouilloire'; opts(); inp.focus(); });
+  bindQty(b);
+  b.querySelector('#kind')?.addEventListener('click', e => { const k = e.target.closest('[data-k]'); if (!k) return; kind = k.dataset.k; if (kind === 'ev') { who = 'all'; cat = 'rdv'; if (!due) due = today(); } else if (who === 'all') who = meId; b.querySelectorAll('#kind button').forEach(x => x.classList.toggle('on', x === k)); inp.placeholder = kind === 'shop' ? 'Ex. lait, pain…' : kind === 'ev' ? 'Ex. vaccin du chat 14:00' : 'Ex. détartrer la bouilloire'; opts(); inp.focus(); bindQty(b); });
   o.addEventListener('click', e => {
     const c = e.target.closest('[data-g]'); if (!c) return; const g = c.dataset.g, v = c.dataset.v;
     if (g === 'often') { inp.value = v; ok.disabled = false; return; }
-    if (g === 'cat') cat = v; if (g === 'who') who = v; if (g === 'd') { due = v; b.querySelector('#dp').innerHTML = dates(); bindDate(); return; } if (g === 'rec') rec = v; if (g === 'aisle') aisle = v;
+    if (g === 'cat') cat = v; if (g === 'who') who = v; if (g === 'd') { due = v; b.querySelector('#dp').innerHTML = dates(); bindDate(); return; } if (g === 'rec') { rec = v; if (v === 'soir' && !time) { time = '20:00'; const tm = b.querySelector('#ttm'); if (tm) tm.value = time; } } if (g === 'aisle') aisle = v; if (g === 'unit') unit = v;
     c.parentNode.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === c));
   });
   b.querySelector('#qf').onsubmit = e => {
     e.preventDefault(); let t = inp.value.trim(); if (!t) return;
-    if (kind === 'shop') { b.remove(); S.tab = 'shop'; addShop(t); if (aisle) { const s = shop()[0]; if (s) save('shop', { ...s, aisle }); } return; }
+    if (kind === 'shop') { const q = pnum(b.querySelector('#sq')?.value) || 1; b.remove(); S.tab = 'shop'; addShop(t, false, { qty: q, unit, desc: b.querySelector('#sds')?.value.trim() || '', aisle }); return; }
     if (kind === 'ev') {
       time = b.querySelector('#tm').value; place = b.querySelector('#pl').value.trim();
       const m = !time && t.match(/(\d{1,2})\s*[:h]\s*(\d{2})?/); if (m) { time = pad(Math.min(23, +m[1])) + ':' + (m[2] || '00'); t = t.replace(m[0], ' ').replace(/\s+(à|a)\s*$/, '').replace(/\s+/g, ' ').trim(); }
@@ -397,12 +434,26 @@ function quickAdd(kind = 'task', edit = null) {
       if (!edit) feed('a ajouté le RDV', n.title);
       b.remove(); S.tab = 'cal'; render(); toast(edit ? 'RDV modifié' : "RDV ajouté à l'agenda commun"); return;
     }
-    const n = save('task', { ...(edit || {}), title: cap(t), cat, who, due: due || null, rec, done: edit?.done || false });
+    time = b.querySelector('#ttm')?.value || ''; desc = b.querySelector('#tds')?.value.trim() || '';
+    const n = save('task', { ...(edit || {}), title: cap(t), desc, time, cat, who, due: due || (rec ? today() : null), rec, done: edit?.done || false });
     if (!edit) feed('a créé', n.title);
     b.remove(); S.tab = edit && S.tab === 'cat' ? 'cat' : 'today'; if (!inScope(n.who)) S.scope = 'all'; render();
     toast(edit ? 'Tâche modifiée' : n.who !== meId ? mem(n.who).name + ' a reçu la tâche' : 'Tâche ajoutée', edit ? null : () => db.del(n.id));
   };
   setTimeout(() => !edit && inp.focus(), 80);
+}
+
+function shopEdit(s0) {
+  let unit = typeof s0.qty === 'string' ? 'pièce' : s0.unit || 'pièce', aisle = s0.aisle || '';
+  const q0 = typeof s0.qty === 'string' ? (pnum(s0.qty.replace(/[^\d.,]/g, '')) || 1) : s0.qty || 1;
+  const b = sheet(`<h3>Article</h3><form id="sef"><input class="big" style="border-width:1px" id="sen" value="${esc(s0.name)}" aria-label="Nom">${qtyBox(q0, unit)}
+  <div class="fl">Description</div><input class="big" style="border-width:1px" id="sed" value="${esc(s0.desc || '')}" placeholder="Ex. marque, bio, taille…">
+  <div class="fl">Rayon</div><div class="pick" id="sea">${AISLES.map(a => chip('aisle', a, a, aisle === a)).join('')}</div>
+  <button class="btn">Enregistrer</button><button type="button" class="btn ghost" id="sedel">${ico('trash', 18)} Retirer de la liste</button><button type="button" class="btn ghost" data-close>Annuler</button></form>`);
+  bindQty(b);
+  pick(b, '#sef', (g, v) => { if (g === 'unit') unit = v; else aisle = v; });
+  b.querySelector('#sedel').onclick = () => { b.remove(); db.del(s0.id); toast(s0.name + ' retiré', () => db.put('shop', s0)); };
+  b.querySelector('#sef').onsubmit = e => { e.preventDefault(); save('shop', { ...s0, name: cap(b.querySelector('#sen').value.trim() || s0.name), qty: pnum(b.querySelector('#sq').value) || 1, unit, desc: b.querySelector('#sed').value.trim(), aisle, at: s0.at }); close(b); };
 }
 
 /* ---------- dépenses ---------- */
@@ -762,11 +813,15 @@ app.addEventListener('click', e => {
   if (x = g('data-tog')) { complete(db.get(x.dataset.tog)); return; }
   if (x = g('data-open')) { detail(db.get(x.dataset.open)); return; }
   if (x = g('data-ev')) { evDetail(db.get(x.dataset.ev)); return; }
-  if (e.target.closest('#add')) { quickAdd(S.tab === 'shop' ? 'shop' : S.tab === 'cal' ? 'ev' : 'task'); return; }
+  if (e.target.closest('#add')) { quickAdd(S.tab === 'shop' ? 'shop' : S.tab === 'cal' ? 'ev' : 'task', null, S.tab === 'cal' && S.calView === 'month' ? S.calDay || null : null); return; }
   if (x = g('data-tab')) { if (x.dataset.tab === 'notif') S.from = S.tab; S.tab = x.dataset.tab; S.month = 0; render(); return; }
   if (x = g('data-scope')) { S.scope = x.dataset.scope; render(1); return; }
   if (x = g('data-cat')) { S.cat = x.dataset.cat; S.tab = 'cat'; render(); return; }
   if (x = g('data-often')) { addShop(x.dataset.often); return; }
+  if (x = g('data-cv')) { S.calView = x.dataset.cv; render(1); return; }
+  if (x = g('data-cm')) { S.calM = (S.calM || 0) + +x.dataset.cm; S.calDay = null; render(1); return; }
+  if (x = g('data-cday')) { S.calDay = x.dataset.cday; render(1); return; }
+  if (x = g('data-shed')) { shopEdit(db.get(x.dataset.shed)); return; }
   if (x = g('data-sh')) { const s = db.get(x.dataset.sh); save('shop', { ...s, done: !s.done, at: s.at }); return; }
   if (g('data-clear')) {
     const dn = shop().filter(s => s.done); dn.forEach(s => db.del(s.id));

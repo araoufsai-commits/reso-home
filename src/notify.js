@@ -87,8 +87,10 @@ export function reminders(tasks, events) {
   const p = prefs();
   for (const t of p.types.due ? tasks : []) {
     if (t.done || !t.due) continue;
-    const d = new Date(t.due + 'T20:00:00'); d.setDate(d.getDate() - 1);
-    if (d > t0) list.push({ id: hash('t' + t.id), at: d, title: 'Demain : ' + t.title, body: 'Rappel RéSo Home' });
+    let d, title;
+    if (t.time) { d = new Date(t.due + 'T' + t.time + ':00'); title = 'C’est l’heure : ' + t.title; }
+    else { d = new Date(t.due + 'T20:00:00'); d.setDate(d.getDate() - 1); title = 'Demain : ' + t.title; }
+    if (d > t0) list.push({ id: hash('t' + t.id), at: d, title, body: t.desc || 'Rappel RéSo Home' });
   }
   for (const e of p.types.event ? events : []) {
     if (!e.date) continue;
