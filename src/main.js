@@ -158,6 +158,7 @@ const V = {
   <div class="set">
    <button class="sw2" data-tab="notif"><span class="ic" style="background:var(--pri)">${ico('bell', 20)}</span><span class="tb" style="min-height:0"><span class="tt" style="font-size:15px">Notifications et son</span><span class="meta">${esc(N.SOUNDS.find(s => s.id === N.prefs().sound)?.n || '')}</span></span></button>
    <button class="sw2" role="switch" aria-checked="${night}" data-mode><span class="ic" style="background:var(--navy)">${ico('moon', 20)}</span><span class="tb" style="min-height:0"><span class="tt" style="font-size:15px">Mode nuit</span><span class="meta">Mémorisé sur cet appareil</span></span><span class="tg"></span></button>
+   ${db.authState.session ? `<button class="sw2" data-account><span class="ic" style="background:var(--c-deco)">${ico('userplus', 20)}</span><span class="tb" style="min-height:0"><span class="tt" style="font-size:15px">Mon compte</span><span class="meta">${esc(acctEmail())}</span></span></button>` : ''}
    <button class="sw2" data-sync><span class="ic" style="background:var(--c-ops)">${ico('cloud', 20)}</span><span class="tb" style="min-height:0"><span class="tt" style="font-size:15px">Synchronisation</span><span class="meta">${syncTxt()}</span></span></button>
   </div>
   <div class="grp">Activité</div>${fd.length ? fd.map(f => `<div class="fi">${av(f.by)}<div><p><b>${esc(mem(f.by).name)}</b> ${esc(f.act)} <b>${esc(f.what)}</b></p><small>${ago(f.at)}</small></div></div>`).join('') : '<div class="empty">Rien pour le moment.</div>'}
@@ -247,6 +248,7 @@ function title() {
   return ['', ''];
 }
 function render(keep) {
+  if (db.authEnabled() && !db.authState.session) return onboarding();
   if (!meId || !me()) return onboarding();
   const y = scr.scrollTop;
   const [h, sub] = title();
@@ -563,7 +565,7 @@ function memberSheet(m) {
   b.querySelector('[data-rm]')?.addEventListener('click', () => { b.remove(); db.del(m.id); toast(m.name + ' retiré·e du foyer', () => db.put('member', m)); });
   b.querySelector('[data-leave]')?.addEventListener('click', () => {
     b.querySelector('.sheet').innerHTML = `<div class="grab"></div><h3>Déconnecter cet appareil ?</h3><p style="color:var(--mut);margin:0">Les données restent sur le serveur pour les autres membres. Tu pourras revenir avec le code du foyer${db.getHouse()?.code ? ' <b>' + esc(db.getHouse().code) + '</b>' : ''}.${db.getHouse()?.local ? ' <b>Attention : sans synchronisation, les données de cet appareil seront perdues.</b>' : ''}</p><button class="btn" id="yes">Déconnecter</button><button class="btn ghost" data-close>Annuler</button>`;
-    b.querySelector('#yes').onclick = () => { b.remove(); meId = null; LS.del('rsh-me'); db.leaveHouse(); render(); };
+    b.querySelector('#yes').onclick = async () => { b.remove(); await db.signOut(); meId = null; LS.del('rsh-me'); LS.del('rsh-linked'); db.leaveHouse(); render(); };
   });
 }
 function syncSheet() {
@@ -621,46 +623,112 @@ async function permBox() {
 }
 
 /* ---------- accueil / connexion ---------- */
-function onboarding(step = 'start') {
+const LOGO = '<div class="logo" aria-hidden="true" style="width:84px;height:84px;font-size:26px;border-radius:26px;margin:0 auto 16px"><b>R</b>SH<i class="dt"></i></div>';
+const acctName = () => db.authState.session?.user?.user_metadata?.name || '';
+const acctEmail = () => db.authState.session?.user?.email || '';
+const field = (id, label, type, ph, ac) => `<label class="fl" for="${id}" style="text-align:left">${label}</label><input class="big" style="border-width:1px" id="${id}" type="${type}" placeholder="${ph}" autocomplete="${ac}"${type === 'email' ? ' inputmode="email" autocapitalize="off"' : ''}>`;
+const eye = id => `<button type="button" class="chip" data-eye="${id}" style="margin-top:6px">Afficher le mot de passe</button>`;
+function onboarding(step) {
   $('head').innerHTML = ''; $('scope').hidden = true; $('nav').hidden = true;
-  const logo = '<div class="logo" aria-hidden="true" style="width:84px;height:84px;font-size:26px;border-radius:26px;margin:0 auto 16px"><b>R</b>SH<i class="dt"></i></div>';
-  const h = db.getHouse();
-  if (h && step === 'start') step = 'who';
+  const logged = !!db.authState.session, h = db.getHouse(), auth = db.authEnabled();
+  if (!step) step = auth && !logged ? (meId && h ? 'secure' : 'start') : h ? 'who' : 'house';
   const views = {
-    start: `<div class="ob">${logo}<h1>RéSo Home</h1><p class="meta" style="justify-content:center;font-size:16px">La maison, à deux, et avec la famille.</p>
-      <button class="btn" data-ob="create">Créer notre maison</button><button class="btn ghost" data-ob="join">J'ai un code d'invitation</button></div>`,
-    create: `<div class="ob">${logo}<h2>Ton prénom</h2><form id="obf"><input class="big" id="obn" placeholder="Ex. Raouf" autocomplete="given-name"><button class="btn" id="obok" disabled>Créer la maison</button><button type="button" class="btn ghost" data-ob="start">Retour</button></form><p class="meta" id="obm" style="justify-content:center"></p></div>`,
-    join: `<div class="ob">${logo}<h2>Code d'invitation</h2><form id="obj"><input class="big" id="obc" placeholder="Ex. K7PM2QXA" autocapitalize="characters" autocomplete="off" style="text-align:center;letter-spacing:.1em;font-weight:800"><button class="btn" id="objok" disabled>Rejoindre</button><button type="button" class="btn ghost" data-ob="start">Retour</button></form><p class="meta" id="obm" style="justify-content:center"></p></div>`,
-    who: () => { const ms = members(); return `<div class="ob">${logo}<h2>Qui es-tu ?</h2><div class="mems">${ms.map(m => `<button class="mem" data-me="${m.id}" style="width:100%;text-align:left">${av(m.id)}<span class="tb" style="min-height:0"><span class="tt">${esc(m.name)}</span><span class="meta">${esc(m.admin ? 'Administrateur' : m.rel)}${m.claimed ? ' · déjà connecté·e' : ''}</span></span></button>`).join('')}</div>${ms.length ? '' : '<p class="meta">Chargement…</p>'}<button class="btn ghost" data-ob="newme">Je ne suis pas dans la liste</button><button class="btn ghost" data-ob="leave">Ce n'est pas la bonne maison</button></div>`; },
-    newme: `<div class="ob">${logo}<h2>Ton prénom</h2><form id="obnm"><input class="big" id="obn2" placeholder="Ex. Yasmine" autocomplete="given-name"><button class="btn">Rejoindre la maison</button><button type="button" class="btn ghost" data-ob="who">Retour</button></form></div>`,
+    start: () => `<div class="ob">${LOGO}<h1>RéSo Home</h1><p class="meta" style="justify-content:center;font-size:16px">La maison, à deux, et avec la famille.</p>
+      <button class="btn" data-ob="login">Se connecter</button><button class="btn ghost" data-ob="signup">Créer un compte</button></div>`,
+    secure: () => `<div class="ob">${LOGO}<h2>Protège ta maison</h2><p class="meta" style="justify-content:center">Crée ton compte avec ton e-mail et un mot de passe. Tu pourras te reconnecter sur un autre téléphone sans rien perdre.</p>
+      <button class="btn" data-ob="signup">Créer mon compte</button><button class="btn ghost" data-ob="login">J'ai déjà un compte</button></div>`,
+    signup: () => `<div class="ob">${LOGO}<h2>Créer un compte</h2><form id="obsu">${meId && me() ? '' : field('obn', 'Prénom', 'text', 'Ex. Raouf', 'given-name')}${field('obe', 'E-mail', 'email', 'toi@exemple.com', 'email')}${field('obp', 'Mot de passe (6 caractères minimum)', 'password', '••••••', 'new-password')}${eye('obp')}
+      <button class="btn" id="obok">Créer mon compte</button><button type="button" class="btn ghost" data-ob="${meId && me() ? 'secure' : 'start'}">Retour</button></form><p class="meta obm" id="obm"></p></div>`,
+    login: () => `<div class="ob">${LOGO}<h2>Se connecter</h2><form id="obli">${field('obe', 'E-mail', 'email', 'toi@exemple.com', 'email')}${field('obp', 'Mot de passe', 'password', '••••••', 'current-password')}${eye('obp')}
+      <button class="btn" id="obok">Se connecter</button><button type="button" class="btn ghost" data-ob="forgot">Mot de passe oublié ?</button><button type="button" class="btn ghost" data-ob="${meId && me() ? 'secure' : 'start'}">Retour</button></form><p class="meta obm" id="obm"></p></div>`,
+    forgot: () => `<div class="ob">${LOGO}<h2>Mot de passe oublié</h2><p class="meta" style="justify-content:center">Tu vas recevoir un lien par e-mail pour choisir un nouveau mot de passe.</p><form id="obfg">${field('obe', 'E-mail', 'email', 'toi@exemple.com', 'email')}<button class="btn" id="obok">Envoyer le lien</button><button type="button" class="btn ghost" data-ob="login">Retour</button></form><p class="meta obm" id="obm"></p></div>`,
+    confirm: () => `<div class="ob">${LOGO}<h2>Vérifie ta boîte mail</h2><p class="meta" style="justify-content:center">Nous avons envoyé un lien de confirmation à <b>${esc(LS.get('rsh-pending-email', ''))}</b>. Clique dessus (regarde aussi dans les spams), puis reviens ici pour te connecter.</p><button class="btn" data-ob="login">J'ai confirmé, me connecter</button><button class="btn ghost" data-ob="start">Retour</button></div>`,
+    house: () => `<div class="ob">${LOGO}<h2>Bonjour ${esc(acctName() || '')} !</h2><p class="meta" style="justify-content:center">${esc(acctEmail())}</p>
+      <button class="btn" data-ob="create">Créer notre maison</button><button class="btn ghost" data-ob="join">J'ai un code d'invitation</button>${auth ? '<button class="btn ghost" data-ob="logout">Se déconnecter</button>' : ''}</div>`,
+    create: () => `<div class="ob">${LOGO}<h2>Ton prénom</h2><form id="obf"><input class="big" id="obn" placeholder="Ex. Raouf" autocomplete="given-name" value="${esc(acctName())}"><button class="btn" id="obok">Créer la maison</button><button type="button" class="btn ghost" data-ob="house">Retour</button></form><p class="meta obm" id="obm"></p></div>`,
+    join: () => `<div class="ob">${LOGO}<h2>Code d'invitation</h2><form id="obj"><input class="big" id="obc" placeholder="Ex. K7PM2QXA" autocapitalize="characters" autocomplete="off" style="text-align:center;letter-spacing:.1em;font-weight:800"><button class="btn" id="objok" disabled>Rejoindre</button><button type="button" class="btn ghost" data-ob="house">Retour</button></form><p class="meta obm" id="obm"></p></div>`,
+    who: () => { const ms = members(); return `<div class="ob">${LOGO}<h2>Qui es-tu ?</h2><div class="mems">${ms.map(m => `<button class="mem" data-me="${m.id}" style="width:100%;text-align:left">${av(m.id)}<span class="tb" style="min-height:0"><span class="tt">${esc(m.name)}</span><span class="meta">${esc(m.admin ? 'Administrateur' : m.rel)}${m.claimed ? ' · déjà connecté·e' : ''}</span></span></button>`).join('')}</div>${ms.length ? '' : '<p class="meta">Chargement…</p>'}<button class="btn ghost" data-ob="newme">Je ne suis pas dans la liste</button><button class="btn ghost" data-ob="leave">Ce n'est pas la bonne maison</button></div>`; },
+    newme: () => `<div class="ob">${LOGO}<h2>Ton prénom</h2><form id="obnm"><input class="big" id="obn2" placeholder="Ex. Yasmine" autocomplete="given-name" value="${esc(acctName())}"><button class="btn">Rejoindre la maison</button><button type="button" class="btn ghost" data-ob="who">Retour</button></form></div>`,
   };
-  scr.innerHTML = typeof views[step] === 'function' ? views[step]() : views[step];
+  scr.innerHTML = views[step]();
   const msg = t => { const m = $('obm'); if (m) m.textContent = t; };
-  const f = $('obf');
-  if (f) { const n = $('obn'); n.oninput = () => $('obok').disabled = !n.value.trim(); n.focus(); f.onsubmit = async e => {
-    e.preventDefault(); $('obok').disabled = true; msg('Création…');
+  const busy = (on, t) => { const b = $('obok'); if (b) b.disabled = on; if (t !== undefined) msg(t); };
+  const val = id => ($(id)?.value || '').trim();
+  scr.querySelector('input')?.focus();
+  // créer un compte
+  $('obsu')?.addEventListener('submit', async e => {
+    e.preventDefault(); const name = cap(val('obn') || me()?.name || ''), email = val('obe'), pw = $('obp').value;
+    if (!email || !pw || (!name && !me())) return msg('Remplis tous les champs.');
+    busy(true, 'Création du compte…');
+    try {
+      const r = await db.signUp(email, pw, name);
+      if (!r.session) { LS.set('rsh-pending-email', email); return onboarding('confirm'); }
+      await afterLogin();
+    } catch (err) { busy(false, err.message); }
+  });
+  // se connecter
+  $('obli')?.addEventListener('submit', async e => {
+    e.preventDefault(); busy(true, 'Connexion…');
+    try { await db.signIn(val('obe'), $('obp').value); await afterLogin(); } catch (err) { busy(false, err.message); }
+  });
+  // mot de passe oublié
+  $('obfg')?.addEventListener('submit', async e => {
+    e.preventDefault(); if (!val('obe')) return; busy(true, 'Envoi…');
+    try { await db.resetPassword(val('obe')); busy(false, 'Lien envoyé ! Ouvre l’e-mail et suis le lien.'); } catch (err) { busy(false, err.message); }
+  });
+  // créer la maison
+  $('obf')?.addEventListener('submit', async e => {
+    e.preventDefault(); const name = val('obn'); if (!name) return; busy(true, 'Création…');
     await db.createHouse();
-    const m = db.put('member', { name: cap(n.value.trim()), rel: 'Partenaire', admin: true, access: 'all', color: MCOL[0], at: Date.now(), claimed: true });
+    const m = db.put('member', { name: cap(name), rel: 'Partenaire', admin: true, access: 'all', color: MCOL[0], at: Date.now(), claimed: true });
     db.put('member', { ...m, by: m.id }); meId = m.id; LS.set('rsh-me', meId);
     db.put('conf', { id: 'conf', budget: 60000 });
     feed('a créé la maison', 'RéSo Home');
+    await link();
     S.tab = 'today'; render(); setTimeout(() => { toast('Maison créée. Invite ta ou ton partenaire depuis Maison.'); }, 300);
-  }; }
-  const nm = $('obnm');
-  if (nm) { $('obn2').focus(); nm.onsubmit = e => { e.preventDefault(); const v = $('obn2').value.trim(); if (!v) return; const m = db.put('member', { name: cap(v), rel: 'Autre', access: 'mine', color: MCOL[members().length % MCOL.length], at: Date.now(), claimed: false }); claim(m.id); }; }
-  const j = $('obj');
-  if (j) { const c = $('obc'); c.oninput = () => { c.value = c.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); $('objok').disabled = c.value.length < 6; }; c.focus(); j.onsubmit = async e => {
+  });
+  $('obnm')?.addEventListener('submit', e => { e.preventDefault(); const v = val('obn2'); if (!v) return; const m = db.put('member', { name: cap(v), rel: 'Autre', access: 'mine', color: MCOL[members().length % MCOL.length], at: Date.now(), claimed: false }); claim(m.id); });
+  const c = $('obc');
+  if (c) { c.oninput = () => { c.value = c.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); $('objok').disabled = c.value.length < 6; }; $('obj').onsubmit = async e => {
     e.preventDefault(); $('objok').disabled = true; msg('Recherche de la maison…');
     try { await db.joinHouse(c.value); onboarding('who'); } catch (err) { msg(err.message === 'Code inconnu' ? 'Code inconnu, vérifie-le.' : 'Connexion impossible : ' + err.message); $('objok').disabled = false; }
   }; }
 }
+// après connexion : retrouver la maison liée au compte, ou lier la maison de cet appareil
+async function afterLogin() {
+  if (meId && me() && db.getHouse() && !db.getHouse().local) { await link(); S.tab = 'today'; render(); toast('Compte créé, ta maison est protégée'); return; }
+  let h = null; try { h = await db.myHouse(); } catch { }
+  if (h && h.id) {
+    await db.adoptHouse(h);
+    if (h.member && db.get(h.member)) { meId = h.member; LS.set('rsh-me', meId); S.tab = 'today'; render(); toast('Bon retour ' + (me()?.name || '') + ' !'); return; }
+    return onboarding('who');
+  }
+  onboarding('house');
+}
+async function link() { try { await db.linkAccount(meId); LS.set('rsh-linked', db.authState.session?.user?.id || ''); } catch (e) { console.warn('liaison compte', e); } }
 function claim(id) {
   const m = db.get(id); if (!m) return;
-  meId = id; LS.set('rsh-me', id); save('member', { ...m, claimed: true, at: m.at });
+  meId = id; LS.set('rsh-me', id); save('member', { ...m, claimed: true, at: m.at, email: acctEmail() || m.email });
   feed('a rejoint la maison', '');
+  link();
   S.tab = 'today'; S.scope = 'me'; render(); toast('Bienvenue ' + m.name + ' !');
   setTimeout(() => N.askPermission(), 1500);
 }
+function accountSheet() {
+  const b = sheet(`<h3>Mon compte</h3><dl class="dl"><dt>E-mail</dt><dd>${esc(acctEmail())}</dd><dt>Maison</dt><dd>${esc(db.getHouse()?.code || '')}</dd></dl>
+  <form id="pwf"><div class="fl">Nouveau mot de passe</div><input class="big" style="border-width:1px" id="npw" type="password" autocomplete="new-password" placeholder="6 caractères minimum"><button class="btn ghost" id="pwok">Changer le mot de passe</button></form>
+  <button class="btn ghost" id="lo">${ico('out', 18)} Se déconnecter</button><button class="btn" data-close>Fermer</button>`);
+  b.querySelector('#pwf').onsubmit = async e => { e.preventDefault(); const v = b.querySelector('#npw').value; if (v.length < 6) return toast('6 caractères minimum'); try { await db.updatePassword(v); toast('Mot de passe changé'); close(b); } catch (err) { toast(err.message); } };
+  b.querySelector('#lo').onclick = () => {
+    b.querySelector('.sheet').innerHTML = `<div class="grab"></div><h3>Se déconnecter ?</h3><p style="color:var(--mut);margin:0">Tes données restent sur le serveur. Reconnecte-toi avec ton e-mail et ton mot de passe pour les retrouver.</p><button class="btn" id="yes">Se déconnecter</button><button class="btn ghost" data-close>Annuler</button>`;
+    b.querySelector('#yes').onclick = async () => { b.remove(); await db.signOut(); meId = null; LS.del('rsh-me'); LS.del('rsh-linked'); db.leaveHouse(); render(); };
+  };
+}
+function recoverySheet() {
+  const b = sheet(`<h3>Nouveau mot de passe</h3><form id="rpf"><input class="big" style="border-width:1px" id="rpw" type="password" autocomplete="new-password" placeholder="6 caractères minimum"><button class="btn">Enregistrer</button></form>`);
+  b.querySelector('#rpf').onsubmit = async e => { e.preventDefault(); const v = b.querySelector('#rpw').value; if (v.length < 6) return toast('6 caractères minimum'); try { await db.updatePassword(v); b.remove(); toast('Mot de passe changé'); afterLogin(); } catch (err) { toast(err.message); } };
+}
+db.onAuth(ev => { if (ev === 'PASSWORD_RECOVERY') setTimeout(recoverySheet, 300); });
 
 /* ---------- gestes ---------- */
 let sw = null;
@@ -684,7 +752,9 @@ scr.addEventListener('pointerup', end); scr.addEventListener('pointercancel', en
 app.addEventListener('click', e => {
   const g = k => e.target.closest('[' + k + ']'); let x;
   if (e.target.closest('[data-swiped]')) return;
-  if (x = g('data-ob')) { const s = x.dataset.ob; if (s === 'leave') { db.leaveHouse(); onboarding('start'); } else onboarding(s); return; }
+  if (x = g('data-ob')) { const s = x.dataset.ob; if (s === 'leave') { db.leaveHouse(); onboarding('house'); } else if (s === 'logout') { db.signOut().then(() => onboarding('start')); } else onboarding(s); return; }
+  if (x = g('data-eye')) { const i = $(x.dataset.eye); i.type = i.type === 'password' ? 'text' : 'password'; x.textContent = i.type === 'password' ? 'Afficher le mot de passe' : 'Masquer le mot de passe'; return; }
+  if (g('data-account')) { accountSheet(); return; }
   if (x = g('data-me')) { claim(x.dataset.me); return; }
   if (g('data-mode')) { night = !night; LS.set('rsh-night', night); applyNight(); render(1); toast(night ? 'Mode nuit activé' : 'Mode jour activé'); return; }
   if (g('data-hint')) { hint = false; LS.set('rsh-hint', false); render(1); return; }
@@ -722,9 +792,13 @@ app.addEventListener('click', e => {
 });
 
 /* ---------- démarrage ---------- */
-render();
-db.connect();
-remind();
+(async () => {
+  await db.initAuth().catch(() => { });
+  if (db.authState.session && meId && db.getHouse() && !db.getHouse().local && LS.get('rsh-linked', '') !== db.authState.session.user.id) link();
+  render();
+  db.connect();
+  remind();
+})();
 setInterval(() => { if (meId && S.tab === 'today' && !document.querySelector('.sheet-bg')) render(1); }, 5 * 60000); // passage de minuit
 const sp = $('splash'); const hide = () => { sp.classList.add('out'); setTimeout(() => sp.remove(), 400); }; sp.onclick = hide; setTimeout(hide, 900);
 if ('serviceWorker' in navigator && !N.isNative && import.meta.env.PROD) navigator.serviceWorker.register('sw.js').catch(() => { });

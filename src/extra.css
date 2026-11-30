@@ -40,3 +40,7 @@ details summary{list-style:none;padding:6px 0}
 .tkr:last-child{border-bottom:0}
 .tkr span:nth-child(n+2),.tkr b{text-align:right;white-space:nowrap}
 .tkh{font-size:12px;color:var(--mut);font-weight:800}
+.ob form{text-align:left}
+.ob form label.fl{display:block}
+.ob form .big:not(#obc){text-align:left}
+.ob .obm{justify-content:center;text-align:center;margin-top:12px;color:var(--pri);font-weight:800}

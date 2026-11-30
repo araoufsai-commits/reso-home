@@ -15,6 +15,9 @@ let house = LS.get('rsh-house', null); // {id, code, local?}
 const listeners = new Set();
 const remoteListeners = new Set();
 let sb = null, channel = null, syncing = false, again = false;
+export const authState = { session: null, ready: false };
+const authListeners = new Set();
+export const onAuth = f => authListeners.add(f);
 export const status = { online: false, configured: false, lastSync: 0, error: '' };
 
 function save() { LS.set('rsh-db', db); }
@@ -39,7 +42,8 @@ function client() {
   const { url, key } = config();
   status.configured = !!(url && key);
   if (!status.configured) return null;
-  sb = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  sb = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'rsh-auth' } });
+  sb.auth.onAuthStateChange((ev, session) => { authState.session = session; authListeners.forEach(f => f(ev, session)); });
   return sb;
 }
 
@@ -155,3 +159,39 @@ export function leaveHouse() {
 setInterval(() => { if (!document.hidden) sync(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 window.addEventListener('online', () => sync());
+
+/* ---------- comptes (e-mail + mot de passe, Supabase Auth) ---------- */
+export const authEnabled = () => !!client();
+const appUrl = () => import.meta.env.VITE_PUBLIC_URL || (location.protocol.startsWith('http') && !/localhost/.test(location.host) ? location.origin + location.pathname : '');
+export async function initAuth() {
+  const c = client(); if (!c) { authState.ready = true; return null; }
+  const { data } = await c.auth.getSession();
+  authState.session = data.session; authState.ready = true;
+  return data.session;
+}
+const frErr = e => {
+  const m = (e && (e.message || e.msg)) || String(e);
+  if (/Invalid login credentials/i.test(m)) return 'E-mail ou mot de passe incorrect.';
+  if (/Email not confirmed/i.test(m)) return "Ton e-mail n'est pas encore confirmé : clique sur le lien reçu par mail.";
+  if (/already registered|already exists/i.test(m)) return 'Un compte existe déjà avec cet e-mail : connecte-toi.';
+  if (/Password should be at least/i.test(m)) return 'Le mot de passe doit faire au moins 6 caractères.';
+  if (/rate limit|too many/i.test(m)) return 'Trop de tentatives, réessaie dans quelques minutes.';
+  if (/invalid.*email|email.*invalid/i.test(m)) return 'Adresse e-mail invalide.';
+  if (/Failed to fetch|NetworkError|network/i.test(m)) return 'Pas de connexion internet.';
+  return m;
+};
+async function run(p) { const { data, error } = await p; if (error) throw new Error(frErr(error)); return data; }
+export async function signUp(email, password, name) {
+  const url = appUrl();
+  return run(client().auth.signUp({ email: email.trim(), password, options: { data: { name }, ...(url ? { emailRedirectTo: url } : {}) } }));
+}
+export const signIn = (email, password) => run(client().auth.signInWithPassword({ email: email.trim(), password }));
+export function resetPassword(email) { const url = appUrl(); return run(client().auth.resetPasswordForEmail(email.trim(), url ? { redirectTo: url } : {})); }
+export const updatePassword = password => run(client().auth.updateUser({ password }));
+export async function signOut() { try { await client()?.auth.signOut(); } catch {} authState.session = null; }
+export async function myHouse() { return run(client().rpc('rsh_my_house')); }
+export async function linkAccount(memberId) { if (!house || house.local || !authState.session) return; await run(client().rpc('rsh_link', { p_house: house.id, p_member: memberId })); }
+export async function adoptHouse(h) {
+  house = { id: h.id, code: h.code }; LS.set('rsh-house', house);
+  db = { recs: {}, pending: {}, seq: 0 }; save(); connect(); await sync();
+}
